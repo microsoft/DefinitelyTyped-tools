@@ -49,7 +49,7 @@ Rebuild after changing source files or tests.
 
 [types-publisher](./packages/publisher) runs in [GitHub Actions](./.github/workflows/publish-packages.yml) using all monorepo packages built from source on `master`.
 
-The public packages are published to npm using [changesets](https://github.com/changesets/changesets). When making changes to any publishable package, run `pnpm changeset` (ideally as part of the related feature PR) to mark the changed packages for eventual version bumping and release. When that PR is merged, another PR will be automatically opened (or updated) updating package versions and CHANGELOGs. What _that_ PR is merged, a [workflow](./.github/workflows/version-or-publish.yml) will publish the changed packages to npm.
+The public packages are published to npm using [changesets](https://github.com/changesets/changesets). When making changes to any publishable package, run `pnpm changeset` (ideally as part of the related feature PR) to mark the changed packages for eventual version bumping and release. When that PR is merged, the [Changesets pipeline](./.azure-pipelines/changesets.yml) opens (or updates) a PR that updates package versions and CHANGELOGs. When _that_ PR is merged, the [release pipeline](./.azure-pipelines/release.yml) publishes the changed packages to npm, and the Changesets pipeline tags them and creates GitHub releases.
 
 ## Contributing
 
