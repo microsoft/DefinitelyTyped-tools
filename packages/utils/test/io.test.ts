@@ -86,6 +86,39 @@ describe("io", () => {
   });
 
   describe(createTgz.name, () => {
+    it("preserves nested contents and directory permissions without packing node_modules", async () => {
+      const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "dt-pack-filter-"));
+      const dir = path.join(outputDir, "package");
+      const archivePath = path.join(outputDir, "package.tgz");
+      try {
+        fs.mkdirSync(path.join(dir, "nested", "node_modules"), { recursive: true });
+        fs.writeFileSync(path.join(dir, "nested", "included.txt"), "contents");
+        fs.writeFileSync(path.join(dir, "nested", "node_modules", "excluded.txt"), "excluded");
+        await pipeline(
+          createTgz(dir, (err) => {
+            throw err;
+          }),
+          fs.createWriteStream(archivePath),
+        );
+        const entries: string[] = [];
+        await list({
+          file: archivePath,
+          onentry: async (entry) => {
+            entries.push(entry.path);
+            if (entry.type === "Directory") {
+              assert.ok(entry.mode !== undefined);
+              assert.equal(entry.mode & 0o111, (entry.mode >>> 2) & 0o111);
+            } else {
+              assert.equal(await entry.text(), "contents");
+            }
+          },
+        });
+        assert.deepEqual(entries.sort(), ["package/", "package/nested/", "package/nested/included.txt"]);
+      } finally {
+        fs.rmSync(outputDir, { recursive: true, force: true });
+      }
+    });
+
     it("packs a directory", async () => {
       const dir = path.resolve(__dirname, "../../test/data/pack");
       const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "dt-pack-"));

@@ -1,5 +1,5 @@
 import fs from "fs";
-import { Pack, ReadEntry } from "tar";
+import { create, ReadEntry, type CreateStats } from "tar";
 import tarStream from "tar-stream";
 import https, { Agent, request } from "https";
 import { resolve, sep } from "path";
@@ -271,17 +271,14 @@ function createTar(dir: string, onError: (error: any) => void): NodeJS.ReadableS
   const dirSegments = resolve(dir).split(sep);
   const parentDir = dirSegments.slice(0, dirSegments.length - 1).join(sep);
   const entryToAdd = dirSegments[dirSegments.length - 1];
-  const packer = new Pack({ cwd: parentDir, filter: tarFilter });
-  packer.on("error", onError);
-  const stream = packer.add(entryToAdd);
-  packer.end();
-  // Shady, but minipass is compatible enough with ReadableStream for this use.
-  return stream as unknown as NodeJS.ReadableStream;
+  const stream = ReadableStream.fromWeb(create({ cwd: parentDir, filter: tarFilter }, [entryToAdd]));
+  stream.on("error", onError);
+  return stream;
 }
 
 const nodeModulesPattern = /(?:^|[\\/])node_modules(?:[\\/]|$)/;
 
-function tarFilter(path: string, stat: ReadEntry | fs.Stats): boolean {
+function tarFilter(path: string, stat: ReadEntry | CreateStats): boolean {
   if (stat instanceof ReadEntry) {
     return true; // never happens?
   }
