@@ -82,38 +82,74 @@ async function httpTrigger(req: HttpRequest, context: InvocationContext) {
       }
     }
   }
-  if (eventNames.includes(`${evName}.${evAction}` as any)) {
-    return handleTrigger(context, { name: evName as PrEvent["name"], payload: body });
-  } else {
+  if (!eventNames.includes(`${evName}.${evAction}` as any)) {
     return reply(context, 200, "Can't handle this request");
   }
-}
 
-const handleTrigger = async (context: InvocationContext, event: PrEvent) => {
-  const fullName = event.name + "." + event.payload.action;
-  context.log(`Handling event: ${fullName}`);
+  const event = { name: evName, payload: body } as PrEvent;
+  const fullName = `${evName}.${evAction}`;
   if (isTypeScriptBot(event.payload.sender.login) && fullName !== "check_suite.completed")
     return reply(context, 200, "Skipped webhook because it was triggered by the TypeScript bot");
 
+  const deliveryId = req.headers.get("x-github-delivery") ?? context.invocationId;
+  context.log(`Delivery ${deliveryId}: handling ${fullName} in the background`);
+  processInBackground(deliveryId, fullName, event);
+  return { status: 202 };
+}
+
+// GitHub gives up on a webhook delivery after 10 seconds, but the debounce in
+// handleTrigger alone waits 30 seconds, so we respond as soon as the request is
+// validated and handle the event in the background. The Functions host no
+// longer tracks the invocation at that point, so context.log can't be used;
+// console output still reaches Application Insights.
+const inFlight = new Map<string, { description: string; start: number; promise: Promise<void> }>();
+
+function processInBackground(deliveryId: string, description: string, event: PrEvent) {
+  const log = (s: string) => console.log(`[${deliveryId}] ${s}`);
+  const start = Date.now();
+  log(`Handling event: ${description}`);
+
+  const promise = handleTrigger(log, event)
+    .then(
+      (result) => log(`${result} (after ${Date.now() - start}ms)`),
+      (e) =>
+        console.error(
+          `[${deliveryId}] Error handling ${description} after ${Date.now() - start}ms: ${e instanceof Error ? e.stack : e}`,
+        ),
+    )
+    .finally(() => inFlight.delete(deliveryId));
+  inFlight.set(deliveryId, { description, start, promise });
+}
+
+// The worker waits for this hook before exiting, which gives in-flight work a
+// chance to finish until the host's shutdown grace period runs out.
+app.hook.appTerminate(async () => {
+  const now = Date.now();
+  for (const [deliveryId, { description, start }] of inFlight) {
+    console.error(`[${deliveryId}] Shutting down while still handling ${description} (started ${now - start}ms ago)`);
+  }
+  await Promise.all([...inFlight.values()].map(({ promise }) => promise));
+});
+
+const handleTrigger = async (log: (s: string) => void, event: PrEvent): Promise<string> => {
   // Allow the bot to run side-effects that are not the 'core' function
   // of the review cycle, but are related to keeping DT running smoothly
   if (event.name === "check_suite") await mergeCodeOwnersOnGreen(event.payload);
 
   const pr: { number: number; title?: string } | IgnoredBecause = await prFromEvent(event);
-  if (pr instanceof IgnoredBecause) return reply(context, 200, `Ignored: ${pr.reason}`);
+  if (pr instanceof IgnoredBecause) return `Ignored: ${pr.reason}`;
 
   // wait 30s to process a trigger; if a new trigger comes in for the same PR, it supersedes the old one
-  if (await debounce(30000, pr.number))
-    return reply(context, 200, `Skipped webhook, superseded by a newer one for ${pr.number}`);
+  if (await debounce(30000, pr.number)) return `Skipped webhook, superseded by a newer one for ${pr.number}`;
 
-  context.log(`Getting info for PR ${pr.number} - ${pr.title || "(title not fetched)"}`);
+  log(`Getting info for PR ${pr.number} - ${pr.title || "(title not fetched)"}`);
   const info = await getPRInfo(pr.number);
   const prInfo = info.data?.repository?.pullRequest;
 
   // If it didn't work, bail early
   if (!prInfo) {
-    if (event.name === "issue_comment") return reply(context, 200, `NOOPing due to ${pr.number} not being a PR`);
-    else return reply(context, 422, `No PR with this number exists, (${JSON.stringify(info)})`);
+    if (event.name === "issue_comment") return `NOOPing due to ${pr.number} not being a PR`;
+    throw new Error(`No PR with this number exists, (${JSON.stringify(info)})`);
   }
 
   // Convert the info to a set of actions for the bot
@@ -123,12 +159,7 @@ const handleTrigger = async (context: InvocationContext, event: PrEvent) => {
   // Act on the actions
   await executePrActions(actions, prInfo);
 
-  // We are responding real late in the process, so it might show
-  // as a timeout in GH a few times (e.g. after GH/DT/NPM lookups)
-  return {
-    status: 200,
-    body: JSON.stringify(actions),
-  };
+  return `Done: ${JSON.stringify(actions)}`;
 };
 
 const prFromEvent = async (event: PrEvent) => {
