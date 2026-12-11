@@ -747,6 +747,7 @@ logrocket
 long
 lottie-web
 magic-string
+mailparser
 mali
 mapbox-gl
 markdownlint
