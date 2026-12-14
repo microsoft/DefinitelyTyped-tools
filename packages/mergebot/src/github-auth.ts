@@ -71,6 +71,7 @@ export async function getGitHubAuthToken() {
     members: "read",
     organization_projects: "write",
     pull_requests: "write",
+    workflows: "write",
   };
   // Approving first-time contributors' blocked workflow runs needs the actions permission.
   if (approveFirstTimeContributorCI) {
