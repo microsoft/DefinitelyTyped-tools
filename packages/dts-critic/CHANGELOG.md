@@ -1,5 +1,12 @@
 # @definitelytyped/dts-critic
 
+## 0.1.39
+
+### Patch Changes
+
+- Updated dependencies [19d1a3b]
+  - @definitelytyped/header-parser@0.2.36
+
 ## 0.1.38
 
 ### Patch Changes

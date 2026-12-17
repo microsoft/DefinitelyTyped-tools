@@ -1,5 +1,12 @@
 # @definitelytyped/dtslint-runner
 
+## 0.1.59
+
+### Patch Changes
+
+- @definitelytyped/definitions-parser@0.1.40
+  - @definitelytyped/dtslint@0.2.54
+
 ## 0.1.58
 
 ### Patch Changes
