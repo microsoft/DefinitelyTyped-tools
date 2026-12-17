@@ -103,7 +103,7 @@ describe("validatePackageJson", () => {
   it("works with old-version packages", () => {
     assert.ok(!Array.isArray(validatePackageJson("hapi", { ...pkgJson, version: "16.6.9999" }, [])));
   });
-  it("requires dependency versions to be valid semver ranges, dist-tags, or 'workspace:.'", () => {
+  it("requires dependency versions to be valid semver ranges or dist-tags", () => {
     assert.deepEqual(
       validatePackageJson(
         "hapi",
@@ -111,7 +111,7 @@ describe("validatePackageJson", () => {
         [],
       ),
       [
-        `hapi's package.json has bad "dependencies": version for joi ("not a range") must be a valid semver range, dist-tag, or "workspace:.".`,
+        `hapi's package.json has bad "dependencies": version for joi ("not a range") must be a valid semver range or dist-tag.`,
       ],
     );
   });
@@ -130,6 +130,8 @@ describe("validatePackageJson", () => {
     ["npm:other@^1"],
     ["~/local"],
     ["../local"],
+    ["workspace:."],
+    ["workspace:*"],
   ] as const) {
     it(`rejects non-registry dependency spec ${JSON.stringify(row[0])}`, () => {
       const [bad] = row;
@@ -143,7 +145,7 @@ describe("validatePackageJson", () => {
         (result as string[]).includes(
           `hapi's package.json has bad "dependencies": version for joi (${JSON.stringify(
             bad,
-          )}) must be a valid semver range, dist-tag, or "workspace:.".`,
+          )}) must be a valid semver range or dist-tag.`,
         ),
       );
     });
@@ -162,15 +164,36 @@ describe("validatePackageJson", () => {
       );
     });
   }
-  it("allows 'workspace:.' as a dependency version", () => {
-    assert.ok(
-      !Array.isArray(
-        validatePackageJson(
-          "hapi",
-          { ...pkgJson, dependencies: { ...(pkgJson.dependencies as object), joi: "workspace:." } },
-          [],
-        ),
+  it("rejects 'workspace:.' for self-dependency in dependencies", () => {
+    assert.deepEqual(
+      validatePackageJson(
+        "hapi",
+        { ...pkgJson, dependencies: { ...(pkgJson.dependencies as object), "@types/hapi": "workspace:." } },
+        [],
       ),
+      [
+        `hapi's package.json has bad "dependencies": version for @types/hapi ("workspace:.") must be a valid semver range or dist-tag.`,
+      ],
+    );
+  });
+  it("rejects 'workspace:.' in peerDependencies", () => {
+    assert.deepEqual(
+      validatePackageJson("hapi", { ...pkgJson, peerDependencies: { "@types/hapi": "workspace:." } }, []),
+      [
+        `hapi's package.json has bad "peerDependencies": version for @types/hapi ("workspace:.") must be a valid semver range or dist-tag.`,
+      ],
+    );
+  });
+  it("rejects 'workspace:.' for non-self devDependencies", () => {
+    assert.deepEqual(
+      validatePackageJson(
+        "hapi",
+        { ...pkgJson, devDependencies: { "@types/hapi": "workspace:.", "@types/node": "workspace:." } },
+        [],
+      ),
+      [
+        `hapi's package.json has bad "devDependencies": version for @types/node ("workspace:.") must be a valid semver range or dist-tag.`,
+      ],
     );
   });
   it("requires dependency versions to be strings", () => {
