@@ -502,17 +502,21 @@ function checkDependencyVersions(
   dependencies: Record<string, unknown>,
 ): string[] {
   const errors: string[] = [];
+  const selfName = `@types/${typesDirectoryName}`;
   for (const dependencyName of Object.keys(dependencies)) {
     const version = dependencies[dependencyName];
     if (typeof version !== "string") {
       errors.push(
         `${typesDirectoryName}'s package.json has bad "${depsKey}": version for ${dependencyName} should be a string.`,
       );
-    } else if (version !== "workspace:." && !isValidRegistrySpec(version)) {
+    } else if (depsKey === "devDependencies" && dependencyName === selfName) {
+      // The self-dependency in devDependencies must be "workspace:.", checked above.
+      continue;
+    } else if (!isValidRegistrySpec(version)) {
       errors.push(
         `${typesDirectoryName}'s package.json has bad "${depsKey}": version for ${dependencyName} (${JSON.stringify(
           version,
-        )}) must be a valid semver range, dist-tag, or "workspace:.".`,
+        )}) must be a valid semver range or dist-tag.`,
       );
     }
   }
