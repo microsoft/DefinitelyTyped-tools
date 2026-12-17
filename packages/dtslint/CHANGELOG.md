@@ -1,5 +1,12 @@
 # @definitelytyped/dtslint
 
+## 0.2.54
+
+### Patch Changes
+
+- Updated dependencies [19d1a3b]
+  - @definitelytyped/header-parser@0.2.36
+
 ## 0.2.53
 
 ### Patch Changes

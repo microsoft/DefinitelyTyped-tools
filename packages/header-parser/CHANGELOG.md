@@ -1,5 +1,11 @@
 # @definitelytyped/header-parser
 
+## 0.2.36
+
+### Patch Changes
+
+- 19d1a3b: Disallow `"workspace:."` dependency specs outside the required self-reference in `devDependencies`.
+
 ## 0.2.35
 
 ### Patch Changes
